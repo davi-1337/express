@@ -1,0 +1,66 @@
+id: express-missing-security-headers
+
+info:
+  name: Express.js Missing Security Headers
+  author: security-researcher
+  severity: medium
+  description: |
+    Express.js does NOT set essential security headers by default.
+    Applications must manually configure these headers or use middleware like helmet.js.
+
+    Missing headers:
+    1. Strict-Transport-Security (HSTS) - Prevents SSL stripping attacks
+    2. X-Frame-Options - Prevents clickjacking
+    3. X-Content-Type-Options - Already set for JSONP, but not globally
+    4. Content-Security-Policy - Prevents XSS and data injection
+    5. X-XSS-Protection - Legacy XSS protection
+    6. Referrer-Policy - Controls referrer information
+    7. Permissions-Policy - Controls browser features
+
+    This is a critical misconfiguration as developers often deploy Express apps
+    without implementing these security headers.
+  reference:
+    - https://expressjs.com/en/advanced/best-practice-security.html
+    - https://owasp.org/www-project-secure-headers/
+    - https://helmetjs.github.io/
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:L/I:L/A:N
+    cvss-score: 5.4
+    cwe-id: CWE-693
+  metadata:
+    max-request: 1
+  tags: express,misconfig,headers,security-headers
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "X-Powered-By: Express"
+        case-insensitive: true
+
+      - type: word
+        part: header
+        words:
+          - "Strict-Transport-Security"
+          - "X-Frame-Options"
+          - "Content-Security-Policy"
+        negative: true
+        condition: or
+
+    extractors:
+      - type: kval
+        part: header
+        kval:
+          - strict_transport_security
+          - x_frame_options
+          - content_security_policy
+          - x_content_type_options
+          - x_xss_protection
+          - referrer_policy
+          - permissions_policy

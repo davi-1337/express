@@ -1,0 +1,88 @@
+id: express-trust-proxy-misconfiguration
+
+info:
+  name: Express.js Trust Proxy Misconfiguration - IP Spoofing
+  author: security-researcher
+  severity: high
+  description: |
+    Express.js has 'trust proxy' DISABLED by default (lib/application.js:99).
+    When an Express app is deployed behind a reverse proxy (nginx, Apache, AWS ALB, etc.)
+    without properly configuring trust proxy, attackers can:
+
+    1. Spoof their IP address via X-Forwarded-For header
+    2. Bypass IP-based rate limiting
+    3. Bypass IP-based access controls
+    4. Evade security monitoring and logging
+    5. Spoof the protocol (HTTP/HTTPS) via X-Forwarded-Proto
+
+    Default configuration: app.set('trust proxy', false)
+
+    This test attempts to spoof the source IP and detect if the application
+    trusts the X-Forwarded-For header without proper configuration.
+  reference:
+    - https://github.com/expressjs/express/blob/master/lib/application.js#L99
+    - https://expressjs.com/en/guide/behind-proxies.html
+    - https://cheatsheetseries.owasp.org/cheatsheets/Nodejs_Security_Cheat_Sheet.html
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:H/A:N
+    cvss-score: 8.2
+    cwe-id: CWE-290
+  metadata:
+    max-request: 4
+  tags: express,misconfig,ip-spoofing,trust-proxy,bypass
+
+http:
+  - raw:
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+        X-Forwarded-For: 127.0.0.1
+        User-Agent: Mozilla/5.0
+
+      - |
+        GET / HTTP/1.1
+        Host: {{Hostname}}
+        X-Forwarded-For: 10.0.0.1
+        X-Forwarded-Proto: https
+        User-Agent: Mozilla/5.0
+
+      - |
+        GET /admin HTTP/1.1
+        Host: {{Hostname}}
+        X-Forwarded-For: 127.0.0.1, {{ip}}
+        User-Agent: Mozilla/5.0
+
+      - |
+        GET /api HTTP/1.1
+        Host: {{Hostname}}
+        X-Real-IP: 127.0.0.1
+        X-Forwarded-For: 192.168.1.1
+        X-Forwarded-Host: internal.example.com
+        X-Forwarded-Proto: https
+        User-Agent: Mozilla/5.0
+
+    matchers-condition: or
+    matchers:
+      - type: word
+        part: body
+        words:
+          - "127.0.0.1"
+          - "localhost"
+          - "10.0.0.1"
+          - "192.168.1.1"
+
+      - type: status
+        status:
+          - 200
+        condition: and
+        part: header
+        words:
+          - "X-Powered-By: Express"
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - 'ip["\']?\s*:\s*["\']?([0-9.]+)'
+          - 'address["\']?\s*:\s*["\']?([0-9.]+)'

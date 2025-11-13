@@ -1,0 +1,95 @@
+id: express-debug-mode-exposure
+
+info:
+  name: Express.js Debug Mode Information Exposure
+  author: security-researcher
+  severity: high
+  description: |
+    Express.js exposes verbose error messages and stack traces when running in
+    development mode or when the DEBUG environment variable is set.
+
+    Error handling (lib/application.js:615-618):
+    - In non-test environments, errors are logged with full stack traces
+    - The 'finalhandler' module controls what's sent to clients
+    - Development mode may expose sensitive information
+
+    Debug mode is controlled by:
+    1. NODE_ENV environment variable (defaults to 'development')
+    2. DEBUG environment variable (enables verbose logging)
+
+    Information exposed in debug/development mode:
+    - Full stack traces
+    - File paths and directory structure
+    - Internal variable names and values
+    - Database queries and connection strings
+    - Third-party library versions
+
+    This helps attackers understand the application internals and plan attacks.
+  reference:
+    - https://github.com/expressjs/express/blob/master/lib/application.js#L615-618
+    - https://expressjs.com/en/advanced/best-practice-performance.html
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N
+    cvss-score: 7.5
+    cwe-id: CWE-209
+  metadata:
+    max-request: 3
+  tags: express,debug,exposure,stack-trace,misconfig
+
+http:
+  - raw:
+      - |
+        GET /nonexistent/path/{{randstr}} HTTP/1.1
+        Host: {{Hostname}}
+        User-Agent: Mozilla/5.0
+
+      - |
+        POST /api/invalid HTTP/1.1
+        Host: {{Hostname}}
+        Content-Type: application/json
+
+        {"invalid": "data", "test": null}
+
+      - |
+        GET /api/error?param=<script> HTTP/1.1
+        Host: {{Hostname}}
+        User-Agent: Mozilla/5.0
+
+    matchers-condition: or
+    matchers:
+      - type: regex
+        part: body
+        regex:
+          - "at\\s+[\\w.]+\\s+\\([^)]+\\.js:\\d+:\\d+\\)"
+          - "Error:\\s+[\\w\\s]+\\n\\s+at"
+          - "stack.*?at\\s+.*?\\.js:\\d+"
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "/lib/application.js"
+          - "/lib/router/"
+          - "/node_modules/express/"
+          - "express/lib/"
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - 'NODE_ENV.*development'
+          - 'DEBUG.*express'
+        condition: or
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - 'at\\s+([\\w.]+)\\s+\\([^)]+\\.js:\\d+:\\d+\\)'
+          - '(/[^\\s]+/node_modules/[^\\s:]+)'
+
+      - type: kval
+        part: header
+        kval:
+          - x_powered_by

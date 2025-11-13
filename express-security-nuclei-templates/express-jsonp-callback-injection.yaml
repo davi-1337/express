@@ -1,0 +1,99 @@
+id: express-jsonp-callback-injection
+
+info:
+  name: Express.js JSONP Callback Parameter Testing
+  author: security-researcher
+  severity: medium
+  description: |
+    Express.js has built-in JSONP support (lib/response.js:267-311) with several
+    security protections, but misconfigured JSONP endpoints can still be exploited.
+
+    Built-in protections:
+    1. Callback sanitization: callback.replace(/[^\[\]\w$.]/g, '')
+    2. Rosetta Flash mitigation: Prepends /**/ to response
+    3. UTF whitespace escaping: Escapes \u2028 and \u2029
+    4. Sets X-Content-Type-Options: nosniff
+
+    However, JSONP itself is inherently risky:
+    - Can leak sensitive data cross-origin
+    - Callback parameter can be abused if validation is weak
+    - Legacy feature that should be replaced with CORS
+
+    This template tests if JSONP is enabled and whether it properly sanitizes
+    the callback parameter.
+  reference:
+    - https://github.com/expressjs/express/blob/master/lib/response.js#L267-311
+    - https://www.owasp.org/index.php/JSONP_Injection
+    - https://github.com/cure53/H5SC/blob/master/legacy/jsonp.md
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:C/C:L/I:L/A:N
+    cvss-score: 6.1
+    cwe-id: CWE-79
+  metadata:
+    max-request: 5
+  tags: express,jsonp,callback,xss,misconfig
+
+http:
+  - raw:
+      - |
+        GET /api/data?callback=test HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+      - |
+        GET /api/users?callback=alert HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+      - |
+        GET /api/data?callback=/**/malicious HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+      - |
+        GET /api/data?callback=<script>alert(1)</script> HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+      - |
+        GET /api/data?callback=eval(String.fromCharCode(97,108,101,114,116,40,49,41)) HTTP/1.1
+        Host: {{Hostname}}
+        Accept: */*
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "X-Content-Type-Options: nosniff"
+          - "Content-Type: text/javascript"
+        condition: or
+
+      - type: regex
+        part: body
+        regex:
+          - '^/\*\*/.*?\('
+          - 'typeof\s+\w+\s*===\s*["\']function["\']'
+        condition: or
+
+      - type: word
+        part: body
+        words:
+          - "test("
+          - "alert("
+          - "malicious("
+        condition: or
+
+    extractors:
+      - type: regex
+        part: body
+        group: 1
+        regex:
+          - '^/\*\*/\s*(\w+)\('
+          - 'typeof\s+(\w+)\s*==='
+
+      - type: kval
+        part: header
+        kval:
+          - content_type
+          - x_content_type_options

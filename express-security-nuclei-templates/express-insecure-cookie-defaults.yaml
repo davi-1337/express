@@ -1,0 +1,74 @@
+id: express-insecure-cookie-defaults
+
+info:
+  name: Express.js Insecure Cookie Defaults
+  author: security-researcher
+  severity: medium
+  description: |
+    Express.js does NOT set secure cookie flags by default (lib/response.js:716-782).
+    Developers must explicitly set security flags for each cookie:
+
+    Missing default flags:
+    - httpOnly: Prevents JavaScript access (XSS protection)
+    - secure: Ensures cookies only sent over HTTPS
+    - sameSite: CSRF protection (strict/lax/none)
+
+    Default cookie behavior:
+    res.cookie('name', 'value')
+    // Sets cookie WITHOUT httpOnly, secure, or sameSite
+
+    This misconfiguration allows:
+    1. Cookie theft via XSS (no httpOnly)
+    2. Man-in-the-middle attacks (no secure flag)
+    3. CSRF attacks (no sameSite)
+  reference:
+    - https://github.com/expressjs/express/blob/master/lib/response.js#L716-782
+    - https://owasp.org/www-community/controls/SecureCookieAttribute
+    - https://owasp.org/www-community/HttpOnly
+  classification:
+    cvss-metrics: CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:L/A:N
+    cvss-score: 7.1
+    cwe-id: CWE-614
+  metadata:
+    max-request: 2
+  tags: express,cookie,misconfig,session,csrf
+
+http:
+  - method: GET
+    path:
+      - "{{BaseURL}}"
+      - "{{BaseURL}}/login"
+
+    matchers-condition: and
+    matchers:
+      - type: word
+        part: header
+        words:
+          - "Set-Cookie"
+
+      - type: word
+        part: header
+        words:
+          - "HttpOnly"
+          - "Secure"
+          - "SameSite"
+        negative: true
+        condition: or
+
+      - type: word
+        part: header
+        words:
+          - "X-Powered-By: Express"
+        case-insensitive: true
+
+    extractors:
+      - type: kval
+        part: header
+        kval:
+          - set_cookie
+
+      - type: regex
+        part: header
+        group: 1
+        regex:
+          - 'Set-Cookie:\s*([^;]+)'
